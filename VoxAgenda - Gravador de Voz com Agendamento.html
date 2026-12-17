@@ -1,0 +1,1361 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>VoxAgenda — Gravador de Voz com Agendamento</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fonte Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Configuração personalizada do Tailwind -->
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            surface: {
+              950: '#09090b',
+              900: '#121216',
+              800: '#1c1c23',
+              700: '#272731',
+            },
+            accent: {
+              rec: '#f43f5e',     // Coral/Vermelho para gravação
+              recDark: '#e11d48',
+              sched: '#6366f1',   // Indigo/Azul para agendamento
+              schedDark: '#4f46e5',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #09090b;
+      color: #f4f4f5;
+      overflow-x: hidden;
+    }
+
+    /* Barra de rolagem discreta */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #121216;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #272731;
+      border-radius: 9999px;
+    }
+
+    /* Animação de pulso para botão de gravação */
+    @keyframes recPulse {
+      0% {
+        box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.65);
+      }
+      70% {
+        box-shadow: 0 0 0 22px rgba(244, 63, 94, 0);
+      }
+      100% {
+        box-shadow: 0 0 0 0 rgba(244, 63, 94, 0);
+      }
+    }
+    .animate-rec-pulse {
+      animation: recPulse 1.8s infinite;
+    }
+
+    /* Transição suave entre abas */
+    .tab-panel {
+      display: none;
+      animation: fadeIn 0.22s ease-out;
+    }
+    .tab-panel.active {
+      display: block;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Estilização nativa de inputs de data/hora no modo escuro */
+    input[type="date"]::-webkit-calendar-picker-indicator,
+    input[type="time"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.85);
+      cursor: pointer;
+    }
+
+    /* Player de áudio estilizado */
+    audio {
+      width: 100%;
+      height: 40px;
+      border-radius: 10px;
+      outline: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex justify-center bg-surface-950 text-zinc-100">
+
+  <!-- Container Principal (Mobile-First, centralizado em telas grandes) -->
+  <div class="w-full max-w-md min-h-screen flex flex-col bg-surface-900 border-x border-zinc-800/60 shadow-2xl relative">
+
+    <!-- Cabeçalho -->
+    <header class="sticky top-0 z-30 bg-surface-900/90 backdrop-blur-md border-b border-zinc-800/80 px-4 py-3.5 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-rose-500/20">
+          <!-- Ícone de Microfone SVG -->
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base font-bold leading-tight tracking-tight text-white">VoxAgenda</h1>
+          <p class="text-[11px] text-zinc-400 font-medium">Gravador & Agendamento</p>
+        </div>
+      </div>
+
+      <!-- Botão de Notificações -->
+      <button id="btnToggleNotif" title="Ativar notificações do navegador" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-surface-800 hover:bg-surface-700 border border-zinc-700/70 text-[11px] font-medium text-zinc-300 transition active:scale-95">
+        <svg id="notifIcon" class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
+        </svg>
+        <span id="notifLabel">Alertas</span>
+      </button>
+    </header>
+
+    <!-- Banner de Alerta / Lembrete em Tempo Real -->
+    <div id="alertBanner" class="hidden mx-4 mt-3 p-3.5 rounded-2xl bg-indigo-600/20 border border-indigo-500/40 backdrop-blur-sm flex items-start gap-3">
+      <div class="w-8 h-8 rounded-full bg-indigo-500/30 flex items-center justify-center shrink-0 mt-0.5">
+        <svg class="w-4 h-4 text-indigo-300" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      </div>
+      <div class="flex-1 min-w-0">
+        <p id="alertBannerTitle" class="text-xs font-bold text-indigo-200 uppercase tracking-wider">Hora de Gravar!</p>
+        <p id="alertBannerMsg" class="text-sm text-white font-medium truncate mt-0.5">Lembrete de gravação agendada</p>
+        <div class="flex gap-2 mt-2.5">
+          <button id="alertBannerRecordBtn" class="px-3 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-600 text-white text-xs font-semibold transition active:scale-95">Gravar Agora</button>
+          <button id="alertBannerDismissBtn" class="px-3 py-1.5 rounded-lg bg-surface-800 hover:bg-surface-700 text-zinc-300 text-xs font-medium transition active:scale-95">Dispensar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Container de Toast (Mensagens Flutuantes) -->
+    <div id="toastContainer" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[90%] max-w-sm flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Conteúdo Principal com espaço para barra inferior -->
+    <main class="flex-1 px-4 pt-4 pb-24 overflow-y-auto">
+
+      <!-- ========================================================= -->
+      <!-- ABA 1: GRAVADOR DE VOZ                                    -->
+      <!-- ========================================================= -->
+      <section id="tab-record" class="tab-panel active space-y-5">
+
+        <!-- Aviso de modo demonstração / permissão negada -->
+        <div id="micFallbackNotice" class="hidden p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs flex items-start gap-2.5">
+          <svg class="w-4 h-4 text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+          </svg>
+          <div>
+            <p class="font-semibold text-amber-300">Modo Demonstração Ativo</p>
+            <p class="mt-0.5 leading-relaxed opacity-90">O microfone não está acessível ou a permissão foi negada. Você pode testar o cronômetro, o visualizador e o agendamento normalmente (um áudio de exemplo será gerado).</p>
+          </div>
+        </div>
+
+        <!-- Cartão do Visualizador e Cronômetro -->
+        <div class="bg-surface-800/80 border border-zinc-800 rounded-3xl p-5 flex flex-col items-center shadow-lg">
+          <!-- Status Badge -->
+          <div id="recStatusBadge" class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface-700/80 text-zinc-300 text-xs font-semibold mb-4">
+            <span id="recStatusDot" class="w-2 h-2 rounded-full bg-zinc-400"></span>
+            <span id="recStatusText">Pronto para gravar</span>
+          </div>
+
+          <!-- Cronômetro -->
+          <div id="recTimer" class="text-5xl font-extrabold tracking-tight tabular-nums text-white mb-5">
+            00:00
+          </div>
+
+          <!-- Visualizador de Ondas Sonoras (Canvas) -->
+          <div class="w-full h-24 bg-surface-950/80 rounded-2xl border border-zinc-800/80 overflow-hidden relative flex items-center justify-center">
+            <canvas id="waveformCanvas" class="w-full h-full block"></canvas>
+            <span id="waveformPlaceholder" class="absolute text-xs text-zinc-500 font-medium pointer-events-none">
+              As ondas sonoras aparecerão aqui
+            </span>
+          </div>
+
+          <!-- Controles Principais de Gravação -->
+          <div class="flex items-center justify-center gap-6 mt-7 w-full">
+            <!-- Botão Pausar / Retomar -->
+            <button id="btnPauseResume" disabled class="w-14 h-14 rounded-full bg-surface-700 text-zinc-400 flex items-center justify-center transition disabled:opacity-40 disabled:cursor-not-allowed hover:bg-zinc-600 active:scale-95" title="Pausar / Retomar">
+              <svg id="pauseIcon" class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M6 5h4v14H6V5zm8 0h4v14h-4V5z"/>
+              </svg>
+              <svg id="resumeIcon" class="w-6 h-6 hidden" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M8 5v14l11-7z"/>
+              </svg>
+            </button>
+
+            <!-- Botão Grande de Gravar / Parar -->
+            <button id="btnRecordToggle" class="w-20 h-20 rounded-full bg-gradient-to-br from-rose-500 to-rose-600 text-white shadow-xl shadow-rose-500/30 flex items-center justify-center transition hover:from-rose-400 hover:to-rose-500 active:scale-95 border-4 border-surface-800" title="Iniciar Gravação">
+              <!-- Ícone Iniciar (Círculo interno) -->
+              <span id="recStartIcon" class="w-7 h-7 rounded-full bg-white"></span>
+              <!-- Ícone Parar (Quadrado interno) -->
+              <span id="recStopIcon" class="w-7 h-7 rounded-md bg-white hidden"></span>
+            </button>
+
+            <!-- Botão Descartar -->
+            <button id="btnDiscardDraft" disabled class="w-14 h-14 rounded-full bg-surface-700 text-zinc-400 flex items-center justify-center transition disabled:opacity-40 disabled:cursor-not-allowed hover:bg-rose-500/20 hover:text-rose-400 active:scale-95" title="Descartar gravação atual">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+              </svg>
+            </button>
+          </div>
+          <p id="recHintText" class="text-[11px] text-zinc-500 mt-4">Toque no botão vermelho para iniciar a gravação</p>
+        </div>
+
+        <!-- Painel de Pré-escuta e Salvar / Agendar (exibido após parar uma gravação) -->
+        <div id="draftSaveCard" class="hidden bg-surface-800 border border-indigo-500/30 rounded-3xl p-4 space-y-4 shadow-xl">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+              Pré-escuta da Gravação
+            </h2>
+            <span id="draftDurationBadge" class="text-xs font-semibold px-2 py-0.5 rounded-md bg-surface-700 text-zinc-300 tabular-nums">00:00</span>
+          </div>
+
+          <!-- Player de Pré-escuta -->
+          <audio id="draftAudioPlayer" controls class="w-full"></audio>
+
+          <!-- Título da Gravação -->
+          <div>
+            <label for="draftTitleInput" class="block text-xs font-medium text-zinc-400 mb-1.5">Título da gravação</label>
+            <input id="draftTitleInput" type="text" placeholder="Ex: Nota da reunião de equipe" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-900 border border-zinc-700 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition" />
+          </div>
+
+          <!-- Agendamento Opcional para esta gravação -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="draftDateInput" class="block text-xs font-medium text-zinc-400 mb-1.5">Agendar data (opcional)</label>
+              <input id="draftDateInput" type="date" class="w-full px-3 py-2.5 rounded-xl bg-surface-900 border border-zinc-700 text-xs text-white focus:outline-none focus:border-indigo-500 transition" />
+            </div>
+            <div>
+              <label for="draftTimeInput" class="block text-xs font-medium text-zinc-400 mb-1.5">Horário</label>
+              <input id="draftTimeInput" type="time" class="w-full px-3 py-2.5 rounded-xl bg-surface-900 border border-zinc-700 text-xs text-white focus:outline-none focus:border-indigo-500 transition" />
+            </div>
+          </div>
+
+          <button id="btnSaveDraft" class="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-semibold text-sm shadow-lg shadow-indigo-500/25 transition active:scale-[0.98] flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+            </svg>
+            Salvar na Biblioteca
+          </button>
+        </div>
+
+        <!-- Atalho rápido para o próximo agendamento -->
+        <div id="nextScheduleCard" class="hidden bg-surface-800/60 border border-zinc-800 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" />
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <p class="text-[11px] font-semibold text-indigo-400 uppercase tracking-wider">Próximo Agendamento</p>
+              <p id="nextScheduleTitle" class="text-sm font-semibold text-white truncate">-</p>
+              <p id="nextScheduleTime" class="text-xs text-zinc-400">-</p>
+            </div>
+          </div>
+          <button onclick="switchTab('schedule')" class="px-3 py-1.5 rounded-lg bg-surface-700 hover:bg-surface-600 text-xs font-medium text-zinc-200 shrink-0 transition">Ver</button>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- ABA 2: AGENDAMENTOS E LEMBRETES                           -->
+      <!-- ========================================================= -->
+      <section id="tab-schedule" class="tab-panel space-y-5">
+
+        <!-- Formulário para criar novo agendamento -->
+        <div class="bg-surface-800 border border-zinc-800 rounded-3xl p-4 space-y-3.5 shadow-lg">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-lg bg-indigo-500/20 flex items-center justify-center">
+              <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+              </svg>
+            </div>
+            <h2 class="text-sm font-bold text-white">Novo Agendamento / Lembrete</h2>
+          </div>
+
+          <form id="scheduleForm" class="space-y-3">
+            <div>
+              <label for="schedTitle" class="block text-xs font-medium text-zinc-400 mb-1">O que você quer gravar?</label>
+              <input id="schedTitle" type="text" required placeholder="Ex: Gravar resumo da aula de história" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-900 border border-zinc-700 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="schedDate" class="block text-xs font-medium text-zinc-400 mb-1">Data</label>
+                <input id="schedDate" type="date" required class="w-full px-3 py-2.5 rounded-xl bg-surface-900 border border-zinc-700 text-xs text-white focus:outline-none focus:border-indigo-500 transition" />
+              </div>
+              <div>
+                <label for="schedTime" class="block text-xs font-medium text-zinc-400 mb-1">Hora</label>
+                <input id="schedTime" type="time" required class="w-full px-3 py-2.5 rounded-xl bg-surface-900 border border-zinc-700 text-xs text-white focus:outline-none focus:border-indigo-500 transition" />
+              </div>
+            </div>
+
+            <div>
+              <label for="schedNotes" class="block text-xs font-medium text-zinc-400 mb-1">Observações (opcional)</label>
+              <input id="schedNotes" type="text" placeholder="Ex: Lembrar de perguntar sobre o prazo" class="w-full px-3.5 py-2 rounded-xl bg-surface-900 border border-zinc-700 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition" />
+            </div>
+
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-lg shadow-indigo-500/20 transition active:scale-[0.98]">
+              Agendar Lembrete de Gravação
+            </button>
+          </form>
+        </div>
+
+        <!-- Lista de Agendamentos -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between px-1">
+            <h3 class="text-xs font-bold text-zinc-400 uppercase tracking-wider">Agenda de Gravações</h3>
+            <span id="scheduleCountBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-surface-800 text-indigo-300 border border-zinc-700/70">0 itens</span>
+          </div>
+
+          <div id="scheduleList" class="space-y-3">
+            <!-- Renderizado dinamicamente via JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- ABA 3: BIBLIOTECA DE ÁUDIOS SALVOS                        -->
+      <!-- ========================================================= -->
+      <section id="tab-library" class="tab-panel space-y-4">
+
+        <!-- Filtros -->
+        <div class="flex items-center gap-2 bg-surface-800/80 p-1.5 rounded-2xl border border-zinc-800">
+          <button data-filter="all" class="filter-btn flex-1 py-2 rounded-xl text-xs font-semibold transition bg-indigo-600 text-white shadow">
+            Todas
+          </button>
+          <button data-filter="scheduled" class="filter-btn flex-1 py-2 rounded-xl text-xs font-semibold transition text-zinc-400 hover:text-zinc-200">
+            Agendadas
+          </button>
+          <button data-filter="recorded" class="filter-btn flex-1 py-2 rounded-xl text-xs font-semibold transition text-zinc-400 hover:text-zinc-200">
+            Gravadas
+          </button>
+        </div>
+
+        <!-- Lista da Biblioteca -->
+        <div id="libraryList" class="space-y-3">
+          <!-- Renderizado dinamicamente via JS -->
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Barra de Navegação Inferior (Mobile-First, uso com uma mão) -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-30 bg-surface-900/95 backdrop-blur-lg border-t border-zinc-800/90 px-4 py-2 flex items-center justify-around">
+      <button onclick="switchTab('record')" data-tab="record" class="nav-btn flex flex-col items-center gap-1 py-1.5 px-4 rounded-2xl text-rose-400 transition">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
+        </svg>
+        <span class="text-[11px] font-semibold">Gravar</span>
+      </button>
+
+      <button onclick="switchTab('schedule')" data-tab="schedule" class="nav-btn flex flex-col items-center gap-1 py-1.5 px-4 rounded-2xl text-zinc-500 hover:text-zinc-300 transition relative">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" />
+        </svg>
+        <span class="text-[11px] font-semibold">Agendamentos</span>
+        <span id="navSchedDot" class="hidden absolute top-1 right-3 w-2 h-2 rounded-full bg-indigo-500"></span>
+      </button>
+
+      <button onclick="switchTab('library')" data-tab="library" class="nav-btn flex flex-col items-center gap-1 py-1.5 px-4 rounded-2xl text-zinc-500 hover:text-zinc-300 transition">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 12h16.5m-16.5 3.75h16.5M3.75 19.5h16.5M5.625 4.5h12.75a1.875 1.875 0 010 3.75H5.625a1.875 1.875 0 010-3.75z" />
+        </svg>
+        <span class="text-[11px] font-semibold">Biblioteca</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Modal de Edição (Título / Data / Hora / Status) -->
+  <div id="editModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-surface-800 border border-zinc-700 rounded-3xl p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">Editar Registro</h3>
+        <button id="closeEditModal" class="text-zinc-400 hover:text-white p-1">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="editForm" class="space-y-3">
+        <input type="hidden" id="editItemId" />
+        <div>
+          <label for="editTitle" class="block text-xs font-medium text-zinc-400 mb-1">Título</label>
+          <input id="editTitle" type="text" required class="w-full px-3.5 py-2.5 rounded-xl bg-surface-900 border border-zinc-700 text-sm text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="editDate" class="block text-xs font-medium text-zinc-400 mb-1">Data agendada</label>
+            <input id="editDate" type="date" class="w-full px-3 py-2.5 rounded-xl bg-surface-900 border border-zinc-700 text-xs text-white focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label for="editTime" class="block text-xs font-medium text-zinc-400 mb-1">Horário</label>
+            <input id="editTime" type="time" class="w-full px-3 py-2.5 rounded-xl bg-surface-900 border border-zinc-700 text-xs text-white focus:outline-none focus:border-indigo-500" />
+          </div>
+        </div>
+        <div>
+          <label for="editStatus" class="block text-xs font-medium text-zinc-400 mb-1">Status</label>
+          <select id="editStatus" class="w-full px-3 py-2.5 rounded-xl bg-surface-900 border border-zinc-700 text-sm text-white focus:outline-none focus:border-indigo-500">
+            <option value="Agendado">Agendado</option>
+            <option value="Gravado">Gravado</option>
+            <option value="Concluído">Concluído</option>
+          </select>
+        </div>
+        <div class="flex gap-2.5 pt-2">
+          <button type="button" id="cancelEditBtn" class="flex-1 py-2.5 rounded-xl bg-surface-700 hover:bg-surface-600 text-zinc-200 text-sm font-medium transition">Cancelar</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal de Confirmação de Exclusão (sem usar confirm() nativo) -->
+  <div id="deleteModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-xs bg-surface-800 border border-zinc-700 rounded-3xl p-5 shadow-2xl space-y-4 text-center">
+      <div class="w-12 h-12 mx-auto rounded-full bg-rose-500/15 flex items-center justify-center">
+        <svg class="w-6 h-6 text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+        </svg>
+      </div>
+      <div>
+        <h3 class="text-base font-bold text-white">Excluir item?</h3>
+        <p class="text-xs text-zinc-400 mt-1">Essa ação não poderá ser desfeita.</p>
+      </div>
+      <div class="flex gap-2.5">
+        <button id="cancelDeleteBtn" class="flex-1 py-2.5 rounded-xl bg-surface-700 hover:bg-surface-600 text-zinc-200 text-sm font-medium transition">Cancelar</button>
+        <button id="confirmDeleteBtn" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold transition">Excluir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- JAVASCRIPT PRINCIPAL                                      -->
+  <!-- ========================================================= -->
+  <script>
+    // ---------------------------------------------------------
+    // 1. PERSISTÊNCIA (localStorage + IndexedDB para áudios)
+    // ---------------------------------------------------------
+    const STORAGE_KEY = 'voxagenda_items_v1';
+    const DB_NAME = 'VoxAgendaAudioDB';
+    const STORE_NAME = 'audios';
+    let db = null;
+
+    /**
+     * Inicializa o IndexedDB para armazenar Blobs de áudio de forma persistente.
+     */
+    function initIndexedDB() {
+      return new Promise((resolve) => {
+        if (!window.indexedDB) {
+          resolve(null);
+          return;
+        }
+        const request = indexedDB.open(DB_NAME, 1);
+        request.onupgradeneeded = (e) => {
+          const database = e.target.result;
+          if (!database.objectStoreNames.contains(STORE_NAME)) {
+            database.createObjectStore(STORE_NAME, { keyPath: 'id' });
+          }
+        };
+        request.onsuccess = (e) => {
+          db = e.target.result;
+          resolve(db);
+        };
+        request.onerror = () => resolve(null);
+      });
+    }
+
+    function saveAudioBlobToDB(id, blob) {
+      return new Promise((resolve) => {
+        if (!db || !blob) return resolve(false);
+        try {
+          const tx = db.transaction(STORE_NAME, 'readwrite');
+          tx.objectStore(STORE_NAME).put({ id, blob });
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        } catch {
+          resolve(false);
+        }
+      });
+    }
+
+    function getAudioBlobFromDB(id) {
+      return new Promise((resolve) => {
+        if (!db) return resolve(null);
+        try {
+          const tx = db.transaction(STORE_NAME, 'readonly');
+          const req = tx.objectStore(STORE_NAME).get(id);
+          req.onsuccess = () => resolve(req.result ? req.result.blob : null);
+          req.onerror = () => resolve(null);
+        } catch {
+          resolve(null);
+        }
+      });
+    }
+
+    function deleteAudioBlobFromDB(id) {
+      return new Promise((resolve) => {
+        if (!db) return resolve(false);
+        try {
+          const tx = db.transaction(STORE_NAME, 'readwrite');
+          tx.objectStore(STORE_NAME).delete(id);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        } catch {
+          resolve(false);
+        }
+      });
+    }
+
+    // Cache de Blob URLs em memória na sessão
+    const blobUrlCache = {};
+
+    // Estado principal da aplicação
+    let items = loadItems();
+    let currentFilter = 'all';
+    let itemPendingDeleteId = null;
+    let activeAlertItemId = null;
+
+    function loadItems() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {
+        console.warn('Erro ao ler localStorage:', e);
+      }
+      // Dados iniciais de exemplo para facilitar o primeiro uso
+      const today = new Date();
+      const dateStr = formatDateInput(today);
+      return [
+        {
+          id: 'demo-sched-1',
+          title: 'Gravar nota da reunião de planejamento',
+          notes: 'Listar metas da próxima semana',
+          createdAt: new Date().toISOString(),
+          scheduledDate: dateStr,
+          scheduledTime: '18:00',
+          duration: 0,
+          status: 'Agendado',
+          hasAudio: false,
+          notified: false
+        }
+      ];
+    }
+
+    function saveItems() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      } catch (e) {
+        console.warn('Erro ao salvar localStorage:', e);
+      }
+      renderScheduleList();
+      renderLibraryList();
+      updateNextScheduleCard();
+    }
+
+    // ---------------------------------------------------------
+    // 2. UTILITÁRIOS DE DATA, HORA E NOTIFICAÇÕES
+    // ---------------------------------------------------------
+    function formatDateInput(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function formatDuration(seconds) {
+      const s = Math.max(0, Math.floor(seconds || 0));
+      const mins = String(Math.floor(s / 60)).padStart(2, '0');
+      const secs = String(s % 60).padStart(2, '0');
+      return `${mins}:${secs}`;
+    }
+
+    function formatDateBR(dateStr) {
+      if (!dateStr) return '';
+      const [y, m, d] = dateStr.split('-');
+      return `${d}/${m}/${y}`;
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const colors = {
+        info: 'bg-surface-800 border-indigo-500/50 text-indigo-100',
+        success: 'bg-emerald-900/90 border-emerald-500/50 text-emerald-100',
+        error: 'bg-rose-900/90 border-rose-500/50 text-rose-100',
+        warning: 'bg-amber-900/90 border-amber-500/50 text-amber-100'
+      };
+      el.className = `px-4 py-2.5 rounded-xl border text-xs font-medium shadow-xl backdrop-blur-md transition-all duration-300 text-center ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-8px)';
+        setTimeout(() => el.remove(), 300);
+      }, 3000);
+    }
+
+    // ---------------------------------------------------------
+    // 3. NAVEGAÇÃO ENTRE ABAS
+    // ---------------------------------------------------------
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      const target = document.getElementById(`tab-${tabName}`);
+      if (target) target.classList.add('active');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const isActive = btn.dataset.tab === tabName;
+        btn.classList.toggle('text-rose-400', isActive && tabName === 'record');
+        btn.classList.toggle('text-indigo-400', isActive && tabName !== 'record');
+        btn.classList.toggle('text-zinc-500', !isActive);
+      });
+
+      if (tabName === 'record') resizeCanvas();
+    }
+
+    // ---------------------------------------------------------
+    // 4. GRAVADOR DE VOZ (MediaRecorder + Fallback Demo)
+    // ---------------------------------------------------------
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let audioStream = null;
+    let audioContext = null;
+    let analyser = null;
+    let animationId = null;
+
+    let isRecording = false;
+    let isPaused = false;
+    let isDemoMode = false;
+    let recSeconds = 0;
+    let recTimerInterval = null;
+    let draftBlob = null;
+    let draftBlobUrl = null;
+    let draftDuration = 0;
+    let linkedScheduleId = null;
+
+    // Elementos do DOM do Gravador
+    const btnRecordToggle = document.getElementById('btnRecordToggle');
+    const recStartIcon = document.getElementById('recStartIcon');
+    const recStopIcon = document.getElementById('recStopIcon');
+    const btnPauseResume = document.getElementById('btnPauseResume');
+    const pauseIcon = document.getElementById('pauseIcon');
+    const resumeIcon = document.getElementById('resumeIcon');
+    const btnDiscardDraft = document.getElementById('btnDiscardDraft');
+    const recTimerEl = document.getElementById('recTimer');
+    const recStatusBadge = document.getElementById('recStatusBadge');
+    const recStatusDot = document.getElementById('recStatusDot');
+    const recStatusText = document.getElementById('recStatusText');
+    const recHintText = document.getElementById('recHintText');
+    const micFallbackNotice = document.getElementById('micFallbackNotice');
+    const waveformCanvas = document.getElementById('waveformCanvas');
+    const waveformPlaceholder = document.getElementById('waveformPlaceholder');
+
+    const draftSaveCard = document.getElementById('draftSaveCard');
+    const draftAudioPlayer = document.getElementById('draftAudioPlayer');
+    const draftDurationBadge = document.getElementById('draftDurationBadge');
+    const draftTitleInput = document.getElementById('draftTitleInput');
+    const draftDateInput = document.getElementById('draftDateInput');
+    const draftTimeInput = document.getElementById('draftTimeInput');
+    const btnSaveDraft = document.getElementById('btnSaveDraft');
+
+    const ctx = waveformCanvas.getContext('2d');
+
+    function resizeCanvas() {
+      const parent = waveformCanvas.parentElement;
+      if (!parent) return;
+      waveformCanvas.width = parent.clientWidth;
+      waveformCanvas.height = parent.clientHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    /**
+     * Desenha barras de onda sonora reais (Web Audio API) ou simuladas (modo demo).
+     */
+    function drawWaveform() {
+      if (!isRecording) return;
+      animationId = requestAnimationFrame(drawWaveform);
+
+      const width = waveformCanvas.width;
+      const height = waveformCanvas.height;
+      ctx.clearRect(0, 0, width, height);
+
+      const barCount = 36;
+      const barWidth = (width / barCount) * 0.55;
+      const gap = width / barCount;
+
+      let freqData = null;
+      if (!isDemoMode && analyser && !isPaused) {
+        freqData = new Uint8Array(analyser.frequencyBinCount);
+        analyser.getByteFrequencyData(freqData);
+      }
+
+      for (let i = 0; i < barCount; i++) {
+        let amplitude = 0.08;
+        if (!isPaused) {
+          if (freqData) {
+            const idx = Math.floor((i / barCount) * (freqData.length * 0.6));
+            amplitude = Math.max(0.08, freqData[idx] / 255);
+          } else {
+            // Animação fluida no modo demonstração
+            const wave = Math.sin(Date.now() / 160 + i * 0.45) * 0.35 + 0.45;
+            amplitude = Math.max(0.12, Math.min(0.95, wave * (0.6 + Math.random() * 0.4)));
+          }
+        }
+        const barHeight = Math.max(4, amplitude * (height * 0.78));
+        const x = i * gap + (gap - barWidth) / 2;
+        const y = (height - barHeight) / 2;
+
+        ctx.fillStyle = isPaused ? '#52525b' : '#f43f5e';
+        ctx.beginPath();
+        ctx.roundRect(x, y, barWidth, barHeight, 4);
+        ctx.fill();
+      }
+    }
+
+    function clearWaveform() {
+      cancelAnimationFrame(animationId);
+      ctx.clearRect(0, 0, waveformCanvas.width, waveformCanvas.height);
+      waveformPlaceholder.classList.remove('hidden');
+    }
+
+    function updateRecorderUI(state) {
+      if (state === 'idle') {
+        btnRecordToggle.classList.remove('animate-rec-pulse');
+        recStartIcon.classList.remove('hidden');
+        recStopIcon.classList.add('hidden');
+        btnPauseResume.disabled = true;
+        btnDiscardDraft.disabled = !draftBlob;
+        pauseIcon.classList.remove('hidden');
+        resumeIcon.classList.add('hidden');
+        recStatusDot.className = 'w-2 h-2 rounded-full bg-zinc-400';
+        recStatusText.textContent = 'Pronto para gravar';
+        recHintText.textContent = 'Toque no botão vermelho para iniciar a gravação';
+      } else if (state === 'recording') {
+        btnRecordToggle.classList.add('animate-rec-pulse');
+        recStartIcon.classList.add('hidden');
+        recStopIcon.classList.remove('hidden');
+        btnPauseResume.disabled = false;
+        btnDiscardDraft.disabled = true;
+        pauseIcon.classList.remove('hidden');
+        resumeIcon.classList.add('hidden');
+        recStatusDot.className = 'w-2 h-2 rounded-full bg-rose-500 animate-pulse';
+        recStatusText.textContent = isDemoMode ? 'Gravando (Demo)' : 'Gravando...';
+        recHintText.textContent = 'Toque no quadrado para parar e ouvir';
+        waveformPlaceholder.classList.add('hidden');
+      } else if (state === 'paused') {
+        btnRecordToggle.classList.remove('animate-rec-pulse');
+        pauseIcon.classList.add('hidden');
+        resumeIcon.classList.remove('hidden');
+        recStatusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        recStatusText.textContent = 'Pausado';
+        recHintText.textContent = 'Toque em Retomar ou Parar';
+      }
+    }
+
+    /**
+     * Gera um pequeno áudio WAV silencioso/tom suave para o Modo Demonstração
+     * caso o navegador não permita acesso ao microfone.
+     */
+    function createDemoWavBlob(durationSec) {
+      const sampleRate = 8000;
+      const numSamples = sampleRate * Math.min(Math.max(durationSec, 1), 15);
+      const buffer = new ArrayBuffer(44 + numSamples * 2);
+      const view = new DataView(buffer);
+
+      const writeStr = (offset, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+      };
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + numSamples * 2, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, 'data');
+      view.setUint32(40, numSamples * 2, true);
+
+      for (let i = 0; i < numSamples; i++) {
+        const t = i / sampleRate;
+        const env = Math.min(1, t * 4) * Math.min(1, (numSamples / sampleRate - t) * 4);
+        const sample = Math.sin(2 * Math.PI * 440 * t) * 0.12 * env;
+        view.setInt16(44 + i * 2, sample * 0x7fff, true);
+      }
+      return new Blob([buffer], { type: 'audio/wav' });
+    }
+
+    async function startRecording() {
+      // Limpa rascunho anterior se houver
+      draftSaveCard.classList.add('hidden');
+      audioChunks = [];
+      recSeconds = 0;
+      recTimerEl.textContent = '00:00';
+      isDemoMode = false;
+      micFallbackNotice.classList.add('hidden');
+
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('API de áudio não suportada');
+        }
+        audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const source = audioContext.createMediaStreamSource(audioStream);
+        analyser = audioContext.createAnalyser();
+        analyser.fftSize = 128;
+        source.connect(analyser);
+
+        mediaRecorder = new MediaRecorder(audioStream);
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) audioChunks.push(e.data);
+        };
+        mediaRecorder.onstop = () => {
+          const mime = mediaRecorder.mimeType || 'audio/webm';
+          draftBlob = new Blob(audioChunks, { type: mime });
+          prepareDraftPreview();
+        };
+        mediaRecorder.start();
+      } catch (err) {
+        // Fallback amigável para modo demonstração
+        isDemoMode = true;
+        micFallbackNotice.classList.remove('hidden');
+        showToast('Microfone indisponível. Modo demonstração ativado.', 'warning');
+      }
+
+      isRecording = true;
+      isPaused = false;
+      resizeCanvas();
+      updateRecorderUI('recording');
+      drawWaveform();
+
+      recTimerInterval = setInterval(() => {
+        if (!isPaused) {
+          recSeconds++;
+          recTimerEl.textContent = formatDuration(recSeconds);
+        }
+      }, 1000);
+    }
+
+    function stopRecording() {
+      if (!isRecording) return;
+      clearInterval(recTimerInterval);
+      isRecording = false;
+      isPaused = false;
+      draftDuration = recSeconds;
+
+      if (!isDemoMode && mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+        if (audioStream) audioStream.getTracks().forEach(t => t.stop());
+        if (audioContext) audioContext.close().catch(() => {});
+      } else if (isDemoMode) {
+        draftBlob = createDemoWavBlob(draftDuration);
+        prepareDraftPreview();
+      }
+
+      clearWaveform();
+      updateRecorderUI('idle');
+    }
+
+    function prepareDraftPreview() {
+      if (draftBlobUrl) URL.revokeObjectURL(draftBlobUrl);
+      draftBlobUrl = URL.createObjectURL(draftBlob);
+      draftAudioPlayer.src = draftBlobUrl;
+      draftDurationBadge.textContent = formatDuration(draftDuration);
+      if (!draftTitleInput.value.trim()) {
+        const now = new Date();
+        draftTitleInput.value = `Gravação ${formatDateBR(formatDateInput(now))} ${now.toTimeString().slice(0, 5)}`;
+      }
+      draftSaveCard.classList.remove('hidden');
+      btnDiscardDraft.disabled = false;
+      draftSaveCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    btnRecordToggle.addEventListener('click', () => {
+      if (isRecording) stopRecording();
+      else startRecording();
+    });
+
+    btnPauseResume.addEventListener('click', () => {
+      if (!isRecording) return;
+      isPaused = !isPaused;
+      if (!isDemoMode && mediaRecorder) {
+        if (isPaused && mediaRecorder.state === 'recording') mediaRecorder.pause();
+        else if (!isPaused && mediaRecorder.state === 'paused') mediaRecorder.resume();
+      }
+      updateRecorderUI(isPaused ? 'paused' : 'recording');
+    });
+
+    btnDiscardDraft.addEventListener('click', () => {
+      draftBlob = null;
+      if (draftBlobUrl) URL.revokeObjectURL(draftBlobUrl);
+      draftBlobUrl = null;
+      draftAudioPlayer.src = '';
+      draftTitleInput.value = '';
+      draftDateInput.value = '';
+      draftTimeInput.value = '';
+      linkedScheduleId = null;
+      draftSaveCard.classList.add('hidden');
+      recTimerEl.textContent = '00:00';
+      btnDiscardDraft.disabled = true;
+      showToast('Gravação descartada.', 'info');
+    });
+
+    btnSaveDraft.addEventListener('click', async () => {
+      if (!draftBlob) return;
+      const title = draftTitleInput.value.trim() || 'Gravação sem título';
+      const sDate = draftDateInput.value || '';
+      const sTime = draftTimeInput.value || '';
+
+      let targetId = linkedScheduleId;
+      if (targetId) {
+        // Atualiza um agendamento existente com o áudio gravado
+        const idx = items.findIndex(i => i.id === targetId);
+        if (idx !== -1) {
+          items[idx].title = title;
+          items[idx].duration = draftDuration;
+          items[idx].status = 'Gravado';
+          items[idx].hasAudio = true;
+          items[idx].createdAt = new Date().toISOString();
+          if (sDate) items[idx].scheduledDate = sDate;
+          if (sTime) items[idx].scheduledTime = sTime;
+        }
+      } else {
+        targetId = 'rec-' + Date.now();
+        items.unshift({
+          id: targetId,
+          title,
+          notes: '',
+          createdAt: new Date().toISOString(),
+          scheduledDate: sDate,
+          scheduledTime: sTime,
+          duration: draftDuration,
+          status: 'Gravado',
+          hasAudio: true,
+          notified: false
+        });
+      }
+
+      blobUrlCache[targetId] = URL.createObjectURL(draftBlob);
+      await saveAudioBlobToDB(targetId, draftBlob);
+
+      // Limpa rascunho
+      draftBlob = null;
+      draftTitleInput.value = '';
+      draftDateInput.value = '';
+      draftTimeInput.value = '';
+      linkedScheduleId = null;
+      draftSaveCard.classList.add('hidden');
+      recTimerEl.textContent = '00:00';
+      btnDiscardDraft.disabled = true;
+
+      saveItems();
+      showToast('Áudio salvo na biblioteca!', 'success');
+      switchTab('library');
+    });
+
+    // ---------------------------------------------------------
+    // 5. AGENDAMENTOS E LEMBRETES
+    // ---------------------------------------------------------
+    const scheduleForm = document.getElementById('scheduleForm');
+    const schedDateInput = document.getElementById('schedDate');
+    const schedTimeInput = document.getElementById('schedTime');
+
+    // Pré-preenche data e hora padrão (+1 hora)
+    (function setDefaultScheduleInputs() {
+      const now = new Date();
+      now.setHours(now.getHours() + 1, 0, 0, 0);
+      schedDateInput.value = formatDateInput(now);
+      schedTimeInput.value = now.toTimeString().slice(0, 5);
+    })();
+
+    scheduleForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const title = document.getElementById('schedTitle').value.trim();
+      const date = schedDateInput.value;
+      const time = schedTimeInput.value;
+      const notes = document.getElementById('schedNotes').value.trim();
+
+      if (!title || !date || !time) return;
+
+      const newItem = {
+        id: 'sched-' + Date.now(),
+        title,
+        notes,
+        createdAt: new Date().toISOString(),
+        scheduledDate: date,
+        scheduledTime: time,
+        duration: 0,
+        status: 'Agendado',
+        hasAudio: false,
+        notified: false
+      };
+
+      items.unshift(newItem);
+      saveItems();
+      scheduleForm.reset();
+      schedDateInput.value = date;
+      schedTimeInput.value = time;
+      showToast('Agendamento criado com sucesso!', 'success');
+    });
+
+    function startRecordingForSchedule(id) {
+      const item = items.find(i => i.id === id);
+      if (!item) return;
+      linkedScheduleId = item.id;
+      draftTitleInput.value = item.title;
+      draftDateInput.value = item.scheduledDate || '';
+      draftTimeInput.value = item.scheduledTime || '';
+      switchTab('record');
+      showToast(`Pronto para gravar: "${item.title}"`, 'info');
+    }
+
+    function renderScheduleList() {
+      const list = document.getElementById('scheduleList');
+      const countBadge = document.getElementById('scheduleCountBadge');
+      const navDot = document.getElementById('navSchedDot');
+
+      const scheduledItems = items
+        .filter(i => i.scheduledDate)
+        .sort((a, b) => {
+          const dtA = `${a.scheduledDate}T${a.scheduledTime || '00:00'}`;
+          const dtB = `${b.scheduledDate}T${b.scheduledTime || '00:00'}`;
+          return dtA.localeCompare(dtB);
+        });
+
+      const pendingCount = scheduledItems.filter(i => i.status === 'Agendado').length;
+      countBadge.textContent = `${scheduledItems.length} ${scheduledItems.length === 1 ? 'item' : 'itens'}`;
+      navDot.classList.toggle('hidden', pendingCount === 0);
+
+      if (scheduledItems.length === 0) {
+        list.innerHTML = `
+          <div class="text-center py-8 px-4 bg-surface-800/40 rounded-2xl border border-dashed border-zinc-800">
+            <p class="text-sm text-zinc-400 font-medium">Nenhum agendamento ainda</p>
+            <p class="text-xs text-zinc-500 mt-1">Use o formulário acima para programar uma gravação.</p>
+          </div>`;
+        return;
+      }
+
+      list.innerHTML = scheduledItems.map(item => {
+        const statusColors = {
+          'Agendado': 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
+          'Gravado': 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+          'Concluído': 'bg-zinc-700/60 text-zinc-300 border-zinc-600/50'
+        };
+        return `
+          <div class="bg-surface-800 border border-zinc-800 rounded-2xl p-3.5 space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-sm font-semibold text-white truncate">${escapeHtml(item.title)}</p>
+                <div class="flex items-center gap-2 text-xs text-zinc-400 mt-1">
+                  <span class="font-medium text-indigo-300">${formatDateBR(item.scheduledDate)}</span>
+                  ${item.scheduledTime ? `<span>•</span><span>${item.scheduledTime}</span>` : ''}
+                </div>
+                ${item.notes ? `<p class="text-xs text-zinc-500 mt-1">${escapeHtml(item.notes)}</p>` : ''}
+              </div>
+              <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border shrink-0 ${statusColors[item.status] || statusColors['Agendado']}">${item.status}</span>
+            </div>
+            <div class="flex items-center gap-2 pt-1 border-t border-zinc-800/80">
+              ${item.status === 'Agendado' ? `
+                <button onclick="startRecordingForSchedule('${item.id}')" class="flex-1 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-semibold transition">
+                  Gravar agora
+                </button>` : ''}
+              <button onclick="openEditModal('${item.id}')" class="px-3 py-1.5 rounded-lg bg-surface-700 hover:bg-surface-600 text-zinc-200 text-xs font-medium transition">Editar</button>
+              <button onclick="openDeleteModal('${item.id}')" class="px-3 py-1.5 rounded-lg bg-surface-700 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 text-xs font-medium transition">Excluir</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateNextScheduleCard() {
+      const card = document.getElementById('nextScheduleCard');
+      const next = items
+        .filter(i => i.status === 'Agendado' && i.scheduledDate)
+        .sort((a, b) => `${a.scheduledDate}T${a.scheduledTime || '00:00'}`.localeCompare(`${b.scheduledDate}T${b.scheduledTime || '00:00'}`))[0];
+
+      if (!next) {
+        card.classList.add('hidden');
+        return;
+      }
+      card.classList.remove('hidden');
+      document.getElementById('nextScheduleTitle').textContent = next.title;
+      document.getElementById('nextScheduleTime').textContent = `${formatDateBR(next.scheduledDate)} às ${next.scheduledTime || '00:00'}`;
+    }
+
+    // ---------------------------------------------------------
+    // 6. BIBLIOTECA DE ÁUDIOS
+    // ---------------------------------------------------------
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentFilter = btn.dataset.filter;
+        document.querySelectorAll('.filter-btn').forEach(b => {
+          const active = b.dataset.filter === currentFilter;
+          b.className = `filter-btn flex-1 py-2 rounded-xl text-xs font-semibold transition ${active ? 'bg-indigo-600 text-white shadow' : 'text-zinc-400 hover:text-zinc-200'}`;
+        });
+        renderLibraryList();
+      });
+    });
+
+    async function renderLibraryList() {
+      const list = document.getElementById('libraryList');
+      let filtered = [...items];
+      if (currentFilter === 'scheduled') filtered = filtered.filter(i => i.status === 'Agendado' || i.scheduledDate);
+      if (currentFilter === 'recorded') filtered = filtered.filter(i => i.hasAudio);
+
+      if (filtered.length === 0) {
+        list.innerHTML = `
+          <div class="text-center py-10 px-4 bg-surface-800/40 rounded-2xl border border-dashed border-zinc-800">
+            <p class="text-sm text-zinc-400 font-medium">Nenhum item encontrado</p>
+            <p class="text-xs text-zinc-500 mt-1">Grave um áudio ou crie um agendamento para começar.</p>
+          </div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(item => {
+        const created = new Date(item.createdAt);
+        const createdStr = `${formatDateBR(formatDateInput(created))} ${created.toTimeString().slice(0, 5)}`;
+        const statusColors = {
+          'Agendado': 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
+          'Gravado': 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+          'Concluído': 'bg-zinc-700/60 text-zinc-300 border-zinc-600/50'
+        };
+        return `
+          <div class="bg-surface-800 border border-zinc-800 rounded-2xl p-4 space-y-3 shadow">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <h4 class="text-sm font-bold text-white truncate">${escapeHtml(item.title)}</h4>
+                <p class="text-[11px] text-zinc-400 mt-0.5">Criado em: ${createdStr} ${item.duration ? `• Duração: <span class="text-zinc-200 font-medium tabular-nums">${formatDuration(item.duration)}</span>` : ''}</p>
+                ${item.scheduledDate ? `<p class="text-[11px] text-indigo-300 mt-0.5 font-medium">Agendado: ${formatDateBR(item.scheduledDate)} ${item.scheduledTime ? 'às ' + item.scheduledTime : ''}</p>` : ''}
+              </div>
+              <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border shrink-0 ${statusColors[item.status] || statusColors['Gravado']}">${item.status}</span>
+            </div>
+
+            ${item.hasAudio ? `
+              <div class="bg-surface-900/80 rounded-xl p-2 border border-zinc-800/80">
+                <audio id="player-${item.id}" controls preload="none" class="w-full"></audio>
+              </div>
+            ` : ''}
+
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              ${item.hasAudio ? `
+                <button onclick="downloadAudio('${item.id}')" class="flex-1 py-1.5 px-2.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 text-xs font-semibold transition flex items-center justify-center gap-1">
+                  Baixar
+                </button>` : `
+                <button onclick="startRecordingForSchedule('${item.id}')" class="flex-1 py-1.5 px-2.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-semibold transition">
+                  Gravar
+                </button>`}
+              <button onclick="openEditModal('${item.id}')" class="py-1.5 px-3 rounded-lg bg-surface-700 hover:bg-surface-600 text-zinc-200 text-xs font-medium transition">Editar</button>
+              <button onclick="openDeleteModal('${item.id}')" class="py-1.5 px-3 rounded-lg bg-surface-700 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 text-xs font-medium transition">Excluir</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Hidrata os players com Blob URLs do cache ou IndexedDB
+      for (const item of filtered) {
+        if (item.hasAudio) {
+          const player = document.getElementById(`player-${item.id}`);
+          if (!player) continue;
+          if (!blobUrlCache[item.id]) {
+            const blob = await getAudioBlobFromDB(item.id);
+            if (blob) blobUrlCache[item.id] = URL.createObjectURL(blob);
+          }
+          if (blobUrlCache[item.id]) player.src = blobUrlCache[item.id];
+        }
+      }
+    }
+
+    async function downloadAudio(id) {
+      const item = items.find(i => i.id === id);
+      if (!item) return;
+      let url = blobUrlCache[id];
+      let ext = 'webm';
+      if (!url) {
+        const blob = await getAudioBlobFromDB(id);
+        if (blob) {
+          url = URL.createObjectURL(blob);
+          blobUrlCache[id] = url;
+          if (blob.type.includes('wav')) ext = 'wav';
+        }
+      }
+      if (!url) {
+        showToast('Arquivo de áudio não disponível para download.', 'error');
+        return;
+      }
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${item.title.replace(/[^a-z0-9\-_ ]/gi, '_')}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    // ---------------------------------------------------------
+    // 7. MODAIS DE EDIÇÃO E EXCLUSÃO
+    // ---------------------------------------------------------
+    const editModal = document.getElementById('editModal');
+    const deleteModal = document.getElementById('deleteModal');
+
+    function openEditModal(id) {
+      const item = items.find(i => i.id === id);
+      if (!item) return;
+      document.getElementById('editItemId').value = item.id;
+      document.getElementById('editTitle').value = item.title;
+      document.getElementById('editDate').value = item.scheduledDate || '';
+      document.getElementById('editTime').value = item.scheduledTime || '';
+      document.getElementById('editStatus').value = item.status || 'Agendado';
+      editModal.classList.remove('hidden');
+    }
+
+    document.getElementById('closeEditModal').onclick = () => editModal.classList.add('hidden');
+    document.getElementById('cancelEditBtn').onclick = () => editModal.classList.add('hidden');
+
+    document.getElementById('editForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('editItemId').value;
+      const idx = items.findIndex(i => i.id === id);
+      if (idx !== -1) {
+        items[idx].title = document.getElementById('editTitle').value.trim();
+        items[idx].scheduledDate = document.getElementById('editDate').value;
+        items[idx].scheduledTime = document.getElementById('editTime').value;
+        items[idx].status = document.getElementById('editStatus').value;
+        items[idx].notified = false;
+        saveItems();
+        showToast('Registro atualizado!', 'success');
+      }
+      editModal.classList.add('hidden');
+    });
+
+    function openDeleteModal(id) {
+      itemPendingDeleteId = id;
+      deleteModal.classList.remove('hidden');
+    }
+
+    document.getElementById('cancelDeleteBtn').onclick = () => {
+      itemPendingDeleteId = null;
+      deleteModal.classList.add('hidden');
+    };
+
+    document.getElementById('confirmDeleteBtn').onclick = async () => {
+      if (!itemPendingDeleteId) return;
+      const id = itemPendingDeleteId;
+      items = items.filter(i => i.id !== id);
+      if (blobUrlCache[id]) {
+        URL.revokeObjectURL(blobUrlCache[id]);
+        delete blobUrlCache[id];
+      }
+      await deleteAudioBlobFromDB(id);
+      saveItems();
+      itemPendingDeleteId = null;
+      deleteModal.classList.add('hidden');
+      showToast('Item excluído.', 'info');
+    };
+
+    // ---------------------------------------------------------
+    // 8. NOTIFICAÇÕES E VERIFICADOR DE AGENDAMENTOS
+    // ---------------------------------------------------------
+    const btnToggleNotif = document.getElementById('btnToggleNotif');
+    const notifLabel = document.getElementById('notifLabel');
+
+    btnToggleNotif.addEventListener('click', async () => {
+      if (!('Notification' in window)) {
+        showToast('Seu navegador não suporta notificações nativas.', 'warning');
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      if (perm === 'granted') {
+        notifLabel.textContent = 'Ativos';
+        showToast('Notificações ativadas com sucesso!', 'success');
+      } else {
+        notifLabel.textContent = 'Bloq.';
+        showToast('Notificações bloqueadas. Usaremos alertas dentro do app.', 'info');
+      }
+    });
+
+    function checkScheduledAlerts() {
+      const now = new Date();
+      for (const item of items) {
+        if (item.status !== 'Agendado' || !item.scheduledDate || !item.scheduledTime || item.notified) continue;
+        const target = new Date(`${item.scheduledDate}T${item.scheduledTime}:00`);
+        const diffMs = target.getTime() - now.getTime();
+        // Alerta quando chegar a hora ou faltar até 1 minuto
+        if (diffMs <= 60000 && diffMs >= -3600000) {
+          item.notified = true;
+          activeAlertItemId = item.id;
+          document.getElementById('alertBannerMsg').textContent = `${item.title} (${item.scheduledTime})`;
+          document.getElementById('alertBanner').classList.remove('hidden');
+
+          if ('Notification' in window && Notification.permission === 'granted') {
+            new Notification('VoxAgenda — Hora de Gravar!', {
+              body: `${item.title} agendado para às ${item.scheduledTime}.`
+            });
+          }
+          saveItems();
+          break;
+        }
+      }
+    }
+
+    document.getElementById('alertBannerDismissBtn').onclick = () => {
+      document.getElementById('alertBanner').classList.add('hidden');
+    };
+    document.getElementById('alertBannerRecordBtn').onclick = () => {
+      document.getElementById('alertBanner').classList.add('hidden');
+      if (activeAlertItemId) startRecordingForSchedule(activeAlertItemId);
+    };
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    // ---------------------------------------------------------
+    // 9. INICIALIZAÇÃO
+    // ---------------------------------------------------------
+    window.addEventListener('DOMContentLoaded', async () => {
+      await initIndexedDB();
+      resizeCanvas();
+      renderScheduleList();
+      renderLibraryList();
+      updateNextScheduleCard();
+      checkScheduledAlerts();
+      setInterval(checkScheduledAlerts, 20000);
+
+      if ('Notification' in window && Notification.permission === 'granted') {
+        notifLabel.textContent = 'Ativos';
+      }
+    });
+  </script>
+</body>
+</html>
